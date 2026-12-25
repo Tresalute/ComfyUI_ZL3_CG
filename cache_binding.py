@@ -13,6 +13,7 @@ from .tiered_streamer import (
     _cache_raws_from_json,
     _discard_backup_file,
     _load_cache_meta,
+    _model_source_fingerprint,
     _pack_cinfba_compact_cache,
     _restore_backup_file,
     _validate_layer_records,
@@ -59,6 +60,7 @@ def _pack_original(loader, dm, attr, ring, target):
             target,
             rebuild=True,
             decoded_slab_bytes=int(spec[1]),
+            source_fingerprint=_model_source_fingerprint(loader),
         )
         metas_all = packed["metas_all"]
         raw_all = packed["raw_all"]

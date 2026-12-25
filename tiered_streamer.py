@@ -101,12 +101,73 @@ def _cache_meta_path(cache_path: str) -> str:
     return str(cache_path) + ".meta.cinfba"
 
 
+def _file_identity(path: str) -> Optional[dict[str, int]]:
+    """Cheap identity of a cache file: size and last-write timestamp."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return {"size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+
+
+def _cache_meta_digest(meta: dict[str, Any]) -> str:
+    """Self-consistency digest over the sidecar fields (excluding itself)."""
+    import hashlib
+    import json
+
+    payload = {k: v for k, v in meta.items() if k != "meta_sha256"}
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _seal_cache_meta(meta: dict[str, Any]) -> dict[str, Any]:
+    meta["meta_sha256"] = _cache_meta_digest(meta)
+    return meta
+
+
+def _strict_verify_enabled() -> bool:
+    """Force full container re-validation and content hashing on every hit."""
+    return os.environ.get("ZL3_CINFBA_STRICT_VERIFY", "").strip().lower() in (
+        "1", "true", "yes", "on"
+    )
+
+
+def _skip_hash_enabled() -> bool:
+    """Skip the model-content identity hash when loading a cache."""
+    return os.environ.get("ZL3_CINFBA_SKIP_HASH", "").strip().lower() in (
+        "1", "true", "yes", "on"
+    )
+
+
+def _model_source_fingerprint(loader: Any) -> Optional[dict[str, Any]]:
+    """Cheap identity of the checkpoint file a model was loaded from.
+
+    ``loader`` is ComfyUI's ``ModelPatcher.cached_patcher_init`` tuple
+    ``(fn, args[, index])`` whose first argument is the checkpoint path.
+    Returns ``None`` when no readable file path is available.
+    """
+    try:
+        path = loader[1][0]
+        if not isinstance(path, (str, os.PathLike)):
+            return None
+        path = os.path.normcase(os.path.realpath(os.fspath(path)))
+        if not os.path.isfile(path):
+            return None
+        st = os.stat(path)
+        return {"path": path, "size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+    except (TypeError, IndexError, KeyError, OSError):
+        return None
+
+
 def _block_content_hashes(blocks: Any) -> list[bytes]:
     """Same ordered content digests; bounded CPU workers, no tensor copies."""
     from concurrent.futures import ThreadPoolExecutor
-    workers = int(os.environ.get('ZL3_CINFBA_HASH_WORKERS', '2'))
-    if workers not in (1, 2, 3, 4):
-        raise ValueError('ZL3_CINFBA_HASH_WORKERS must be 1..4')
+    workers = int(os.environ.get(
+        'ZL3_CINFBA_HASH_WORKERS', str(min(8, os.cpu_count() or 2))))
+    if not (1 <= workers <= 16):
+        raise ValueError('ZL3_CINFBA_HASH_WORKERS must be 1..16')
     if workers == 1:
         return [_block_content_hash(block) for block in blocks]
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -115,7 +176,8 @@ def _block_content_hashes(blocks: Any) -> list[bytes]:
 
 def _cache_meta_pack(
     *,
-    block_hashes: list[bytes],
+    block_hashes: Optional[list[bytes]] = None,
+    entries: Optional[list[str]] = None,
     metas_all: list[dict[str, Any]],
     worker: Any,
     compact_bytes: int,
@@ -123,6 +185,9 @@ def _cache_meta_pack(
     decoded_slab_bytes: Optional[int] = None,
     include_preamble: bool = True,
     raw_all: Optional[list[Any]] = None,
+    cache_stat: Optional[dict[str, int]] = None,
+    sealed: bool = False,
+    model_source: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     def meta_to_dict(meta: Any) -> dict[str, Any]:
         return {
@@ -142,9 +207,8 @@ def _cache_meta_pack(
             "esc_val_len": int(meta.esc_val_len),
         }
 
-    entries = []
-    for hashes in block_hashes:
-        entries.append(hashes.hex())
+    if entries is None:
+        entries = [h.hex() for h in (block_hashes or [])]
     layer_metas: list[Any] = []
     for metas in metas_all:
         if not metas:
@@ -190,6 +254,19 @@ def _cache_meta_pack(
     }
     if include_preamble:
         meta["data_sha256"] = str(getattr(worker, "_preamble_sha256", ""))
+    if cache_stat is not None:
+        meta["cache_stat"] = {
+            "size": int(cache_stat["size"]),
+            "mtime_ns": int(cache_stat["mtime_ns"]),
+        }
+    if model_source is not None:
+        meta["model_source"] = {
+            "path": str(model_source["path"]),
+            "size": int(model_source["size"]),
+            "mtime_ns": int(model_source["mtime_ns"]),
+        }
+    if sealed:
+        _seal_cache_meta(meta)
     return meta
 
 
@@ -438,6 +515,7 @@ def _pack_cinfba_compact_cache(
     *,
     rebuild: bool = False,
     decoded_slab_bytes: Optional[int] = None,
+    source_fingerprint: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Build (or reuse) the compact c∞ba disk cache for ``orig_blocks``.
 
@@ -455,19 +533,40 @@ def _pack_cinfba_compact_cache(
     n_layers = len(orig_blocks)
     if decoded_slab_bytes is None:
         decoded_slab_bytes = int(getattr(worker, "_slab_bytes", 0))
-    hashes = [_block_content_hash(blk) for blk in orig_blocks]
-    entries_wanted = [h.hex() for h in hashes]
+    hashes: Optional[list[bytes]] = None
+    entries_wanted: Optional[list[str]] = None
 
     cached_meta = None
     parsed_metas: Any = None
     parsed_raw: Any = None
     if os.path.isfile(cache_path) and not rebuild:
         cached_meta = _load_cache_meta(cache_path)
+        strict = _strict_verify_enabled()
+        fingerprint_match = (
+            source_fingerprint is not None
+            and isinstance(cached_meta, dict)
+            and isinstance(cached_meta.get("model_source"), dict)
+            and cached_meta.get("model_source") == source_fingerprint
+        )
+        need_hash = strict or not (fingerprint_match or _skip_hash_enabled())
+        if need_hash:
+            hashes = _block_content_hashes(orig_blocks)
+            entries_wanted = [h.hex() for h in hashes]
+        elif isinstance(cached_meta, dict):
+            stored = cached_meta.get("entries")
+            if isinstance(stored, list) and len(stored) == n_layers and all(
+                isinstance(e, str) and len(e) == 32 for e in stored
+            ):
+                entries_wanted = list(stored)
+            else:
+                cached_meta = None
         if cached_meta is not None and cached_meta.get("version") != 2:
             cached_meta = None
         if cached_meta is not None and int(cached_meta.get("slab_bytes", -1)) != int(decoded_slab_bytes):
             # The decoded slab is what the ring allocates; a sidecar from
             # another slab geometry cannot drive this ring.
+            cached_meta = None
+        if cached_meta is not None and entries_wanted is None:
             cached_meta = None
         if cached_meta is not None and cached_meta.get("entries") != entries_wanted:
             cached_meta = None
@@ -498,14 +597,21 @@ def _pack_cinfba_compact_cache(
             if os.path.getsize(cache_path) != expected:
                 cached_meta = None
             else:
+                legacy = "meta_sha256" not in cached_meta
                 meta_expected = _cache_meta_pack(
-                    block_hashes=hashes,
+                    entries=entries_wanted,
                     metas_all=parsed_metas,
                     worker=worker,
                     compact_bytes=compact_bytes,
                     cinfba=True,
                     decoded_slab_bytes=decoded_slab_bytes,
                     raw_all=parsed_raw,
+                    cache_stat=None if legacy else _file_identity(cache_path),
+                    model_source=(
+                        cached_meta.get("model_source")
+                        if isinstance(cached_meta.get("model_source"), dict) else None
+                    ),
+                    sealed=not legacy,
                 )
                 if not _cache_meta_matches(cache_path, meta_expected):
                     cached_meta = None
@@ -552,9 +658,14 @@ def _pack_cinfba_compact_cache(
         raise
     try:
         # Detect source mutation across the single encode/spool pass before
-        # publishing a cache under the earlier model identity.
-        if [_block_content_hash(blk) for blk in orig_blocks] != hashes:
+        # publishing a cache under the earlier model identity. On a rebuild
+        # this is the only hash pass; on a reuse-check miss it is compared
+        # against the pre-pack identity computed above.
+        post_hashes = _block_content_hashes(orig_blocks)
+        if hashes is not None and post_hashes != hashes:
             raise RuntimeError("model weights changed while building compact cache")
+        hashes = post_hashes
+        entries_wanted = [h.hex() for h in hashes]
         compact_bytes = (compact_bytes + 255) & ~255
         expected = n_layers * compact_bytes
         meta_expected = _cache_meta_pack(
@@ -565,6 +676,7 @@ def _pack_cinfba_compact_cache(
             cinfba=True,
             decoded_slab_bytes=decoded_slab_bytes,
             raw_all=raw_all,
+            model_source=source_fingerprint,
         )
     except BaseException:
         spool.close()
@@ -609,6 +721,11 @@ def _pack_cinfba_compact_cache(
     try:
         os.replace(tmp, cache_path)
         replaced_bin = True
+        identity = _file_identity(cache_path)
+        if identity is None:
+            raise RuntimeError("compact cache vanished after replace")
+        meta_expected["cache_stat"] = identity
+        _seal_cache_meta(meta_expected)
         _write_cache_meta(cache_path, meta_expected)
     except BaseException:
         try:
@@ -631,13 +748,107 @@ def _pack_cinfba_compact_cache(
     }
 
 
+def _compact_container_tasks(worker: Any, metas: Any, raws: Any,
+                             width: int) -> list[tuple[int, int, Any, Any]]:
+    """Bounds-check every layer layout and list non-template containers to verify."""
+    tasks = []
+    for index, (layer, raw) in enumerate(zip(metas, raws)):
+        layout = worker.per_layer_layout(layer, raw)
+        for name, spec in worker._by_name.items():
+            if not spec.nbytes:
+                continue
+            meta = (layer or {}).get(name)
+            length = meta.data_len if meta is not None else spec.nbytes
+            if length > spec.nbytes or layout[name] + length > width:
+                raise ValueError("cache layer exceeds slot")
+            if index and meta is not None:
+                tasks.append((index * width + layout[name], length, spec, meta))
+    return tasks
+
+
+def _refresh_sealed_meta(cache_path: str, meta: dict[str, Any],
+                         model_source: Optional[dict[str, Any]] = None) -> None:
+    """Persist a sealed sidecar after a successful full validation.
+
+    Legacy sidecars (no seal), sidecars whose recorded file identity no
+    longer matches, and sidecars whose source-checkpoint fingerprint is
+    missing or stale (after an identity-verified hash pass) get the current
+    values recorded so the next load can use the trusted path.  Already
+    current sealed sidecars are left untouched.
+    """
+    identity = _file_identity(cache_path)
+    if identity is None:
+        return
+    updated = dict(meta)
+    changed = False
+    if updated.get("cache_stat") != identity:
+        updated["cache_stat"] = identity
+        changed = True
+    if model_source is not None and updated.get("model_source") != model_source:
+        updated["model_source"] = {
+            "path": str(model_source["path"]),
+            "size": int(model_source["size"]),
+            "mtime_ns": int(model_source["mtime_ns"]),
+        }
+        changed = True
+    if not changed and "meta_sha256" in updated and updated.get("meta_sha256") == _cache_meta_digest(updated):
+        return
+    _seal_cache_meta(updated)
+    try:
+        _write_cache_meta(cache_path, updated)
+    except OSError:
+        pass
+
+
+def _validate_compact_containers(cache_path: str,
+                                 tasks: list[tuple[int, int, Any, Any]],
+                                 validate_container: Any) -> None:
+    """Strict path: re-read and re-parse every non-template container."""
+    if not tasks:
+        return
+    from concurrent.futures import ThreadPoolExecutor
+
+    workers = int(os.environ.get(
+        "ZL3_CINFBA_VERIFY_WORKERS", str(min(4, os.cpu_count() or 2))))
+    if workers < 1:
+        raise ValueError("ZL3_CINFBA_VERIFY_WORKERS must be >= 1")
+
+    def check(task: tuple[int, int, Any, Any]) -> None:
+        offset, length, spec, meta = task
+        with open(cache_path, "rb", buffering=0) as fh:
+            fh.seek(offset)
+            blob = fh.read(length)
+        if len(blob) != length:
+            raise ValueError("truncated cache layer container")
+        actual, data = validate_container(blob, spec)
+        del data
+        if actual != meta:
+            raise ValueError("cache layer metadata mismatch")
+
+    if workers == 1:
+        for task in tasks:
+            check(task)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for _ in pool.map(check, tasks):
+            pass
+
+
 def _restore_cinfba_worker(orig_blocks: Any, *, device: Any, slab_bytes: int,
-                          cache_path: str, fused_only: Optional[bool] = None) -> Any:
+                          cache_path: str, fused_only: Optional[bool] = None,
+                          source_fingerprint: Optional[dict[str, Any]] = None) -> Any:
     """Restore a template without encoding, only after validating cache identity.
 
-    No GPU allocations or file writes occur on a rejected cache. Every encoded
-    container is checked against its persisted metadata before prepare() can
-    launch a decoder. RAW entries retain the existing cache integrity contract.
+    No GPU allocations or file writes occur on a rejected cache.  The sidecar
+    is sealed against its own fields and records the cache file's size/mtime &&
+    the source checkpoint's fingerprint.  A sealed sidecar whose recorded file
+    identity still matches and whose ``model_source`` equals the current source
+    checkpoint (path, size, mtime) is trusted without re-reading/re-hashing the
+    model weights or re-checksumming every container (the template layer is
+    always checked so the worker never registers unchecked bytes).  Without a
+    matching fingerprint (or in ``ZL3_CINFBA_STRICT_VERIFY=1``) the full
+    per-block content hash is computed and compared.  ``ZL3_CINFBA_SKIP_HASH=1``
+    skips both the identity hash and container re-validation entirely.
     """
     from .cinfba_h2d import MixedBlockWorker, slab_entries_from_module, _validate_container
 
@@ -647,16 +858,38 @@ def _restore_cinfba_worker(orig_blocks: Any, *, device: Any, slab_bytes: int,
     try:
         if saved.get("slab_bytes") != slab_bytes or saved.get("cinfba") is not True:
             return None
-        hashes = _block_content_hashes(orig_blocks)
-        if saved.get("entries") != [h.hex() for h in hashes]:
+        sealed = "meta_sha256" in saved
+        if sealed and saved.get("meta_sha256") != _cache_meta_digest(saved):
             return None
+        width = int(saved.get("compact_bytes", 0))
+        if width <= 0 or width % 256 or os.path.getsize(cache_path) != width * len(orig_blocks):
+            return None
+        recorded_stat = saved.get("cache_stat")
+        recorded_source = saved.get("model_source")
+        strict = _strict_verify_enabled()
+        skip_hash = _skip_hash_enabled()
+        fingerprint_match = (
+            source_fingerprint is not None
+            and isinstance(recorded_source, dict)
+            and recorded_source == source_fingerprint
+        )
+        if strict or not (fingerprint_match or skip_hash):
+            hashes = _block_content_hashes(orig_blocks)
+            entries = [h.hex() for h in hashes]
+            if saved.get("entries") != entries:
+                return None
+            identity_verified = True
+        else:
+            entries = saved.get("entries")
+            if not (isinstance(entries, list) and len(entries) == len(orig_blocks)
+                    and all(isinstance(e, str) and len(e) == 32 for e in entries)):
+                return None
+            entries = list(entries)
+            identity_verified = False
         metas = _cache_metas_from_json(saved.get("metas"))
         if len(metas) != len(orig_blocks) or any(m and "which" in m for m in metas):
             return None
         raws = _cache_raws_from_json(saved.get("raw"), len(orig_blocks))
-        width = int(saved.get("compact_bytes", 0))
-        if width <= 0 or width % 256 or os.path.getsize(cache_path) != width * len(orig_blocks):
-            return None
         worker = MixedBlockWorker(slab_entries_from_module(orig_blocks[0]), device=device)
         # The first block defines the template. Later blocks may fall back to
         # RAW, but cannot introduce an additional template-compressed name.
@@ -678,29 +911,33 @@ def _restore_cinfba_worker(orig_blocks: Any, *, device: Any, slab_bytes: int,
                     if actual != meta:
                         raise ValueError("cache template metadata mismatch")
                 off = (off + length + 255) & ~255
-            _validate_layer_records(worker, metas, raws)
-            expected = _cache_meta_pack(block_hashes=hashes, metas_all=metas,
-                worker=worker, compact_bytes=width, cinfba=True,
-                decoded_slab_bytes=slab_bytes, raw_all=raws)
-            if saved != expected:
-                return None
-            # Validate non-template layers too; never let unchecked sidecars
-            # or corrupt container tags reach a CUDA kernel.
-            for index, (layer, raw) in enumerate(zip(metas, raws)):
-                layout = worker.per_layer_layout(layer, raw)
-                for name, spec in worker._by_name.items():
-                    if not spec.nbytes:
-                        continue
-                    meta = (layer or {}).get(name)
-                    length = meta.data_len if meta is not None else spec.nbytes
-                    if length > spec.nbytes or layout[name] + length > width:
-                        raise ValueError("cache layer exceeds slot")
-                    if index and meta is not None:
-                        fh.seek(index * width + layout[name])
-                        actual, data = _validate_container(fh.read(length), spec)
-                        if actual != meta:
-                            raise ValueError("cache layer metadata mismatch")
-                        del data
+        _validate_layer_records(worker, metas, raws)
+        expected = _cache_meta_pack(entries=entries, metas_all=metas,
+            worker=worker, compact_bytes=width, cinfba=True,
+            decoded_slab_bytes=slab_bytes, raw_all=raws,
+            cache_stat=recorded_stat if isinstance(recorded_stat, dict) else None,
+            model_source=recorded_source if isinstance(recorded_source, dict) else None,
+            sealed=sealed)
+        if saved != expected:
+            return None
+        tasks = _compact_container_tasks(worker, metas, raws, width)
+        trusted = (
+            not strict
+            and sealed
+            and isinstance(recorded_stat, dict)
+            and _file_identity(cache_path) == recorded_stat
+            and (identity_verified or fingerprint_match or skip_hash)
+        )
+        if not trusted:
+            # File changed since the sidecar was written (or strict mode):
+            # never let unchecked container tags reach a CUDA kernel.
+            _validate_compact_containers(cache_path, tasks, _validate_container)
+            _refresh_sealed_meta(cache_path, expected)
+        elif (identity_verified and source_fingerprint is not None
+              and recorded_source != source_fingerprint):
+            # The full content hash just proved the cache belongs to these
+            # weights; record the source fingerprint so later loads skip it.
+            _refresh_sealed_meta(cache_path, expected, model_source=source_fingerprint)
     except (ValueError, TypeError, KeyError, OSError, OverflowError):
         return None
     # Warm using the actual validated first-layer containers, not fabricated
@@ -710,7 +947,7 @@ def _restore_cinfba_worker(orig_blocks: Any, *, device: Any, slab_bytes: int,
                           if fused_only is None else bool(fused_only))
     worker.prepare(slab_bytes, external_buffers=True)
     return worker, dict(compact_bytes=width, metas_all=metas, raw_all=raws,
-        entries=[h.hex() for h in hashes], action="reused", pack_s=0.0)
+        entries=entries, action="reused", pack_s=0.0)
 
 
 def _build_cinfba_worker(orig_blocks: Any, entries: Any, *, device: Any, slab_bytes: int,
@@ -1268,6 +1505,7 @@ class TieredRingModuleList(StrataRingModuleList):
         rebuild_cache: bool = False,
         cinfba_compress: bool = False,
         execution: Optional[str] = None,
+        source_fingerprint: Optional[dict[str, Any]] = None,
     ):
         execution = (execution or os.environ.get('ZL3_CINFBA_EXECUTION', 'auto')).strip().lower()
         if execution not in ('auto', 'block', 'operator', 'fused'):
@@ -1289,7 +1527,8 @@ class TieredRingModuleList(StrataRingModuleList):
             # is zero-padded to it.
             restored = None if rebuild_cache else _restore_cinfba_worker(
                 orig_blocks, device=device, slab_bytes=slab_bytes, cache_path=cache_path,
-                fused_only=execution == 'fused')
+                fused_only=execution == 'fused',
+                source_fingerprint=source_fingerprint)
             if restored is not None:
                 worker, packed = restored
             else:
@@ -1300,6 +1539,7 @@ class TieredRingModuleList(StrataRingModuleList):
                 packed = _pack_cinfba_compact_cache(
                     worker, orig_blocks, cache_path, rebuild=True,
                     decoded_slab_bytes=slab_bytes,
+                    source_fingerprint=source_fingerprint,
                 )
             compact_bytes = int(packed["compact_bytes"])
             metas_all = packed["metas_all"]

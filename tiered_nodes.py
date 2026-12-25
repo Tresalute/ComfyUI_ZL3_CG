@@ -29,7 +29,11 @@ import comfy.model_management as mm
 logger = logging.getLogger("ComfyUI-Z-L3")
 
 from .cache_binding import binding, rebind
-from .tiered_streamer import TieredRingModuleList, _available_ram_bytes
+from .tiered_streamer import (
+    TieredRingModuleList,
+    _available_ram_bytes,
+    _model_source_fingerprint,
+)
 from .tier_allocator import plan_tiers, reusable_ram_bytes
 from .h3_profiles import profile_for
 from .ram_stats import log_ram
@@ -285,6 +289,7 @@ def _discover_or_attach_tiered_rings(
     rings: dict[str, TieredRingModuleList] = {}
     orig_id_to_proxy: dict[int, Any] = {}
     base_cache = _cache_path_for(dm, cache_dir, cache_name)
+    source_fingerprint = _model_source_fingerprint(original_loader)
 
     for attr in _CANDIDATE_BLOCK_ATTRS:
         obj = getattr(dm, attr, None)
@@ -312,6 +317,7 @@ def _discover_or_attach_tiered_rings(
                 rebuild_cache=rebuild_cache,
                 cinfba_compress=cinfba_compress,
                 execution=execution_mode,
+                source_fingerprint=source_fingerprint,
             )
             ring._l3_binding = binding(cache_path, n_buffers, budget)
             setattr(dm, attr, ring)

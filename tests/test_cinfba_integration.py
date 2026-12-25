@@ -1054,6 +1054,9 @@ def test_restore_verified_worker_without_encoding(tmp_path, monkeypatch, damage)
         pos = packed["compact_bytes"] + off + packed["metas_all"][1]["fc1.weight"].payload_off
         with open(path, "r+b") as fh:
             fh.seek(pos); byte = fh.read(1); fh.seek(pos); fh.write(bytes([byte[0] ^ 1]))
+        import os
+        st = os.stat(path)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
     if damage in ("metadata", "width", "names"):
         meta_path.write_text(json.dumps(saved))
     before = [(p.stat().st_mtime_ns, p.read_bytes()) for p in (tmp_path / "restore.bin", meta_path)]
@@ -1079,6 +1082,244 @@ def test_restore_verified_worker_without_encoding(tmp_path, monkeypatch, damage)
         if damage == "all_raw":
             assert not actual._parts
     assert before == [(p.stat().st_mtime_ns, p.read_bytes()) for p in (tmp_path / "restore.bin", meta_path)]
+
+
+def _sealed_restore_fixture(tmp_path, monkeypatch):
+    import json
+    import os
+    import torch
+    tiered = _ring_module("tiered_streamer")
+    packing = _ring_module("cinfba_h2d")
+    blocks = torch.nn.ModuleList([_CompressibleBlock.make(256, 256) for _ in range(2)])
+    spec = tiered.inspect_homogeneous_module_list(blocks, min_blocks=2, min_total_bytes=0)
+    entries, width = spec[:2]
+    monkeypatch.setattr(packing.MixedBlockWorker, "prepare", lambda self, *a, **k: None)
+    path = str(tmp_path / "trust.bin")
+    worker = tiered._build_cinfba_worker(blocks, entries, device="cpu", slab_bytes=width)
+    packed = tiered._pack_cinfba_compact_cache(worker, blocks, path, decoded_slab_bytes=width)
+    meta_path = tmp_path / "trust.bin.meta.cinfba"
+    saved = json.loads(meta_path.read_text())
+    return tiered, blocks, width, path, meta_path, saved, worker, packed
+
+
+def test_restore_trusts_sealed_sidecar_and_strict_rechecks(tmp_path, monkeypatch):
+    import os
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _sealed_restore_fixture(tmp_path, monkeypatch)
+    assert saved["cache_stat"]["size"] == os.path.getsize(path)
+    assert saved["cache_stat"]["mtime_ns"] == os.stat(path).st_mtime_ns
+    assert saved["meta_sha256"] == tiered._cache_meta_digest(saved)
+    calls = []
+    real = tiered._validate_compact_containers
+    def observe(*args):
+        calls.append(1)
+        return real(*args)
+    monkeypatch.setattr(tiered, "_validate_compact_containers", observe)
+    restored = tiered._restore_cinfba_worker(blocks, device="cpu", slab_bytes=width, cache_path=path)
+    assert restored is not None and not calls, "trusted hit must not re-read all containers"
+    monkeypatch.setenv("ZL3_CINFBA_STRICT_VERIFY", "1")
+    restored = tiered._restore_cinfba_worker(blocks, device="cpu", slab_bytes=width, cache_path=path)
+    assert restored is not None and len(calls) == 1
+    monkeypatch.delenv("ZL3_CINFBA_STRICT_VERIFY")
+    # A container byte changed after the sidecar was written: the file identity
+    # no longer matches, so the strict re-validation rejects the cache.
+    off = worker.per_layer_layout(packed["metas_all"][1], packed["raw_all"][1])["fc1.weight"]
+    pos = packed["compact_bytes"] + off + packed["metas_all"][1]["fc1.weight"].payload_off
+    with open(path, "r+b") as fh:
+        fh.seek(pos); byte = fh.read(1); fh.seek(pos); fh.write(bytes([byte[0] ^ 1]))
+    stat_now = os.stat(path)
+    if stat_now.st_mtime_ns == saved["cache_stat"]["mtime_ns"]:
+        os.utime(path, ns=(stat_now.st_atime_ns, stat_now.st_mtime_ns + 1_000_000))
+    assert tiered._restore_cinfba_worker(blocks, device="cpu", slab_bytes=width, cache_path=path) is None
+    assert len(calls) == 2
+
+
+def test_restore_rejects_tampered_sealed_sidecar(tmp_path, monkeypatch):
+    import json
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _sealed_restore_fixture(tmp_path, monkeypatch)
+    saved["metas"][1]["fc1.weight"]["n_esc"] += 1
+    meta_path.write_text(json.dumps(saved))
+    calls = []
+    monkeypatch.setattr(tiered, "_validate_compact_containers",
+                          lambda *a: calls.append(1))
+    assert tiered._restore_cinfba_worker(blocks, device="cpu", slab_bytes=width, cache_path=path) is None
+    assert not calls
+
+
+def test_restore_legacy_unsealed_sidecar_uses_strict_validation(tmp_path, monkeypatch):
+    import json
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _sealed_restore_fixture(tmp_path, monkeypatch)
+    saved.pop("meta_sha256")
+    saved.pop("cache_stat")
+    meta_path.write_text(json.dumps(saved))
+    calls = []
+    real = tiered._validate_compact_containers
+    def observe(*args):
+        calls.append(1)
+        return real(*args)
+    monkeypatch.setattr(tiered, "_validate_compact_containers", observe)
+    restored = tiered._restore_cinfba_worker(blocks, device="cpu", slab_bytes=width, cache_path=path)
+    assert restored is not None and len(calls) == 1
+    # The validated legacy sidecar is sealed in place for subsequent fast loads.
+    import os
+    upgraded = json.loads(meta_path.read_text())
+    assert upgraded["cache_stat"]["size"] == os.path.getsize(path)
+    assert upgraded["meta_sha256"] == tiered._cache_meta_digest(upgraded)
+    restored = tiered._restore_cinfba_worker(blocks, device="cpu", slab_bytes=width, cache_path=path)
+    assert restored is not None and len(calls) == 1, "sealed upgrade must take the trusted path"
+
+
+def _fingerprint_restore_fixture(tmp_path, monkeypatch, fingerprint):
+    import json
+    import torch
+    tiered = _ring_module("tiered_streamer")
+    packing = _ring_module("cinfba_h2d")
+    blocks = torch.nn.ModuleList([_CompressibleBlock.make(256, 256) for _ in range(2)])
+    spec = tiered.inspect_homogeneous_module_list(blocks, min_blocks=2, min_total_bytes=0)
+    entries, width = spec[:2]
+    monkeypatch.setattr(packing.MixedBlockWorker, "prepare", lambda self, *a, **k: None)
+    path = str(tmp_path / "fp.bin")
+    worker = tiered._build_cinfba_worker(blocks, entries, device="cpu", slab_bytes=width)
+    packed = tiered._pack_cinfba_compact_cache(
+        worker, blocks, path, decoded_slab_bytes=width, source_fingerprint=fingerprint)
+    meta_path = tmp_path / "fp.bin.meta.cinfba"
+    saved = json.loads(meta_path.read_text())
+    return tiered, blocks, width, path, meta_path, saved, worker, packed
+
+
+def test_model_source_fingerprint_from_loader(tmp_path):
+    tiered = _ring_module("tiered_streamer")
+    import os
+    model_file = tmp_path / "model.safetensors"
+    model_file.write_bytes(b"weights")
+    fp = tiered._model_source_fingerprint((object(), (str(model_file), {"x": 1})))
+    assert fp == {
+        "path": os.path.normcase(os.path.realpath(str(model_file))),
+        "size": 7,
+        "mtime_ns": model_file.stat().st_mtime_ns,
+    }
+    # Non-path loaders and missing files yield no fingerprint (hash fallback).
+    assert tiered._model_source_fingerprint((lambda: None, (2,))) is None
+    assert tiered._model_source_fingerprint(None) is None
+    assert tiered._model_source_fingerprint(
+        (object(), (str(tmp_path / "missing.safetensors"),))) is None
+
+
+def test_restore_source_fingerprint_skips_content_hash(tmp_path, monkeypatch):
+    import os
+    tiered = _ring_module("tiered_streamer")
+    model_file = tmp_path / "model.safetensors"
+    model_file.write_bytes(b"weights")
+    fp = tiered._model_source_fingerprint((object(), (str(model_file), {})))
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _fingerprint_restore_fixture(tmp_path, monkeypatch, fp)
+    assert saved["model_source"] == fp
+    assert saved["meta_sha256"] == tiered._cache_meta_digest(saved)
+    before = meta_path.read_bytes()
+    # A matching source fingerprint skips both the per-block content hash and
+    # the container re-validation.
+    monkeypatch.setattr(tiered, "_block_content_hashes",
+                        lambda *a, **k: pytest.fail("fingerprint hit must not hash weights"))
+    monkeypatch.setattr(tiered, "_validate_compact_containers",
+                        lambda *a: pytest.fail("fingerprint hit must not re-read containers"))
+    restored = tiered._restore_cinfba_worker(
+        blocks, device="cpu", slab_bytes=width, cache_path=path, source_fingerprint=fp)
+    assert restored is not None
+    actual, result = restored
+    assert result["action"] == "reused"
+    assert result["entries"] == saved["entries"]
+    assert meta_path.read_bytes() == before
+    assert os.path.getsize(path) % len(blocks) == 0
+
+
+def test_restore_stale_fingerprint_falls_back_to_hash_and_upgrades(tmp_path, monkeypatch):
+    import json
+    import os
+    tiered = _ring_module("tiered_streamer")
+    model_file = tmp_path / "model.safetensors"
+    model_file.write_bytes(b"weights")
+    loader = (object(), (str(model_file), {}))
+    old_fp = tiered._model_source_fingerprint(loader)
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _fingerprint_restore_fixture(tmp_path, monkeypatch, old_fp)
+    # Model file changed in place (re-download / edit): mtime differs.
+    model_file.write_bytes(b"weights2")
+    st = model_file.stat()
+    os.utime(model_file, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    new_fp = tiered._model_source_fingerprint(loader)
+    assert new_fp != old_fp
+    calls = []
+    real_hash = tiered._block_content_hashes
+    def observe_hash(blocks_):
+        calls.append(1)
+        return real_hash(blocks_)
+    monkeypatch.setattr(tiered, "_block_content_hashes", observe_hash)
+    restored = tiered._restore_cinfba_worker(
+        blocks, device="cpu", slab_bytes=width, cache_path=path, source_fingerprint=new_fp)
+    assert restored is not None and len(calls) == 1
+    # The content hash proved identity; the sidecar records the new fingerprint.
+    upgraded = json.loads(meta_path.read_text())
+    assert upgraded["model_source"] == new_fp
+    assert upgraded["meta_sha256"] == tiered._cache_meta_digest(upgraded)
+    restored = tiered._restore_cinfba_worker(
+        blocks, device="cpu", slab_bytes=width, cache_path=path, source_fingerprint=new_fp)
+    assert restored is not None and len(calls) == 1, "upgraded sidecar must take the fingerprint path"
+
+
+def test_restore_stale_fingerprint_with_changed_weights_rejected(tmp_path, monkeypatch):
+    import torch
+    tiered = _ring_module("tiered_streamer")
+    model_file = tmp_path / "model.safetensors"
+    model_file.write_bytes(b"weights")
+    old_fp = tiered._model_source_fingerprint((object(), (str(model_file), {})))
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _fingerprint_restore_fixture(tmp_path, monkeypatch, old_fp)
+    with torch.no_grad():
+        blocks[1].fc1.weight[0, 0] += 1
+    other_fp = dict(old_fp)
+    other_fp["mtime_ns"] += 1
+    assert tiered._restore_cinfba_worker(
+        blocks, device="cpu", slab_bytes=width, cache_path=path,
+        source_fingerprint=other_fp) is None
+
+
+def test_restore_strict_verify_ignores_fingerprint(tmp_path, monkeypatch):
+    tiered = _ring_module("tiered_streamer")
+    model_file = tmp_path / "model.safetensors"
+    model_file.write_bytes(b"weights")
+    fp = tiered._model_source_fingerprint((object(), (str(model_file), {})))
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _fingerprint_restore_fixture(tmp_path, monkeypatch, fp)
+    monkeypatch.setenv("ZL3_CINFBA_STRICT_VERIFY", "1")
+    calls = []
+    real_hash = tiered._block_content_hashes
+    def observe_hash(blocks_):
+        calls.append("hash")
+        return real_hash(blocks_)
+    real_validate = tiered._validate_compact_containers
+    def observe_validate(*args):
+        calls.append("validate")
+        return real_validate(*args)
+    monkeypatch.setattr(tiered, "_block_content_hashes", observe_hash)
+    monkeypatch.setattr(tiered, "_validate_compact_containers", observe_validate)
+    restored = tiered._restore_cinfba_worker(
+        blocks, device="cpu", slab_bytes=width, cache_path=path, source_fingerprint=fp)
+    assert restored is not None and calls == ["hash", "validate"]
+
+
+def test_restore_skip_hash_env_skips_identity_check(tmp_path, monkeypatch):
+    tiered, blocks, width, path, meta_path, saved, worker, packed = \
+        _sealed_restore_fixture(tmp_path, monkeypatch)
+    monkeypatch.setenv("ZL3_CINFBA_SKIP_HASH", "1")
+    monkeypatch.setattr(tiered, "_block_content_hashes",
+                        lambda *a, **k: pytest.fail("ZL3_CINFBA_SKIP_HASH must skip hashing"))
+    restored = tiered._restore_cinfba_worker(
+        blocks, device="cpu", slab_bytes=width, cache_path=path)
+    assert restored is not None
+    assert restored[1]["entries"] == saved["entries"]
+
 
 
 def test_gpu_compact_spool_failure_preserves_cache(tmp_path, monkeypatch):
