@@ -1,0 +1,39 @@
+# Local history and synchronization captures
+/_archive/
+/.maintenance/
+
+# Python and build caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+.refcheck/
+*.egg-info/
+build/
+dist/
+
+# Device-specific cache locations, model payloads and generated media
+.l3_cache_dirs.txt
+.env
+.env.*
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.meta.cinfba
+*.raw16
+*.npz
+*.log
+*.mp4
+*.zip
+*.tar.gz
+
+# Editor and OS state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

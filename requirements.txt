@@ -1,0 +1,3 @@
+numpy
+psutil
+triton; platform_system == "Linux"

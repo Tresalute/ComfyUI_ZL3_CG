@@ -1,0 +1,7 @@
+# Preserve the byte fingerprints of the audited deployed source.
+* -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+*.md text eol=lf
+*.yml text eol=lf
+*.png binary
+*.jpg binary
+*.mp4 binary
