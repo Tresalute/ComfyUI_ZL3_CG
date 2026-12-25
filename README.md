@@ -63,6 +63,32 @@ UNETLoader（原生 H3 BF16）
 
 当前 F2 内核相对 F1 的代表性基础权重 GEMM 加速约 1.35–1.38 倍，带 Turbo 的代表性结果约 1.11–1.28 倍；尚无 F2 与原生 GEMM 的同轮完整微基准。详见[性能记录](docs/PERFORMANCE.md)。
 
+## 融合 GEMM 的限制与可选优化
+
+当前 F2 融合内核在完整工作流（320×512→480×768、124 帧、Turbo=1）中相对原生 BF16 GEMM 仍慢约 3–8 倍：base 大 M 约 3.1–3.5×，Turbo（rank 64）约 5.6–7.2×，叠加 LoRA（VA）约 40×。按真实调用次数加权的 GEMM 约占采样 79%（全流程 168 s 中约 116 s）。实测组成（block 25、M=6875/13750、同 tile 对照）：
+
+- LoRA 逐 tile 重建（`delta = down@up` + 逐补丁 BF16 舍入）：约 37–39%；
+- escape 路径（escbase 加载、单/多 escape 二分、替换值加载）：LoRA 模式 11–22%，base 模式 29–47%；
+- 其余为权重 tile 解码 + 主 GEMM（原生 GEMM 本身仅占 13–18%）。
+
+资源限制：F2 内核普遍 251–255 寄存器/线程、动态共享内存 16–32 KiB；base/A 已无 local memory，叠加 LoRA（VA）仍有约 456 B/thread local spill。带 LoRA 的 A 内核已顶到 255 寄存器，任何增加活跃寄存器的改动都会触发 spill 并退化。
+
+已尝试（结果均要求输出与 F2 逐位相等）：
+
+- escape 单宏免查找 + base 内核动态跳过 8 步二分：base 1.05–1.18×、LoRA 1.00–1.02×（已合入；LoRA 内核因寄存器无余量不能加动态分支）；
+- LoRA 元数据 / centers 加载 hoist：无额外收益；
+- rank 分块 16→32、rank/full-region constexpr 去掩码：因寄存器压力退化 1–19%（未合入）。
+
+可选方向（尚未实施，需较低层重构与独立验证）：
+
+1. weight-stationary：单 CTA 顺序处理 2–4 个 M 分块，共享一次权重 tile 解码（直接减少跨 CTA 重复解码；需要重新核算累加器寄存器/共享内存预算）；
+2. 解码与 `tl.dot` 拆分/ warp-specialized producer：把解码临时寄存器从 GEMM 主体中隔离，为 LoRA 与更宽 tile 腾出余量；
+3. 容器在 GPU 侧按 tile swizzle/预重排，减少 `(BN, BK)` gather 的非连续访存（需额外显存，且不得展开完整 BF16 权重）；
+4. escape 索引化：record→escape 直接映射或减少 escbase 重复加载（若扩展容器/元数据需版本兼容）；
+5. 配置表覆盖与硬件特化：当前完整工作流形状均已精确覆盖；新形状/新 GPU 需要补充离线调参。
+
+硬约束：不得展开完整 BF16 权重或完整 LoRA delta；逐补丁 BF16 舍入语义必须保留；预分配热路径零新增分配；driver local memory 不高于既有预算。上述归因来自实测消融与编译资源属性，尚未使用 nsys/ncu 做指令级分析。
+
 ## 兼容范围与诊断
 
 使用原生 `MiniMaxH3Model` BF16 checkpoint，例如 `minimax_h3_fl2va_bf16.safetensors`。INT8/ConvRot DiT、直接切片 meta 权重的 HeadGroupQKV、替换 block 的稀疏注意力补丁不属于此融合路径。训练、`torch.compile`、任意 adapter 和其他硬件尚未验收。
