@@ -259,7 +259,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 7.245311975479126,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 4
   },
   "6875,5376,7168,0": {
     "tile": [
@@ -273,7 +274,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 8.230447769165039,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 4
   },
   "13750,5376,7168,0": {
     "tile": [
@@ -287,7 +289,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 17.102895736694336,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 2
   },
   "547,21504,5376,0": {
     "tile": [
@@ -301,7 +304,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 2.4860799312591553,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 4
   },
   "6350,21504,5376,0": {
     "tile": [
@@ -343,7 +347,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 48.86609649658203,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 16
   },
   "547,28672,5376,0": {
     "tile": [
@@ -399,7 +404,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 66.24222564697266,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 16
   },
   "547,5376,14336,0": {
     "tile": [
@@ -427,7 +433,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 16.129759788513184,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 8
   },
   "6875,5376,14336,0": {
     "tile": [
@@ -441,7 +448,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 17.470895767211914,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 2
   },
   "13750,5376,14336,0": {
     "tile": [
@@ -455,7 +463,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 35.982255935668945,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 2
   },
   "64,5376,7168,1,64": {
     "tile": [
@@ -509,7 +518,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 15.269023895263672,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 4
   },
   "6875,5376,7168,1,64": {
     "tile": [
@@ -523,7 +533,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 16.949312210083008,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 4
   },
   "13750,5376,7168,1,64": {
     "tile": [
@@ -537,7 +548,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 34.43961524963379,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 2
   },
   "64,5376,7168,1,256": {
     "tile": [
@@ -589,7 +601,8 @@
       1
     ],
     "measured_ms": 39.54908752441406,
-    "f0_ms": 252.3505859375
+    "f0_ms": 252.3505859375,
+    "group_m": 4
   },
   "6875,5376,7168,1,256": {
     "tile": [
@@ -602,7 +615,8 @@
       1
     ],
     "measured_ms": 44.55654335021973,
-    "f0_ms": 315.2790222167969
+    "f0_ms": 315.2790222167969,
+    "group_m": 8
   },
   "13750,5376,7168,1,256": {
     "tile": [
@@ -615,7 +629,8 @@
       1
     ],
     "measured_ms": 87.44303894042969,
-    "f0_ms": 645.89404296875
+    "f0_ms": 645.89404296875,
+    "group_m": 4
   },
   "64,5376,7168,2,64,256": {
     "tile": [
@@ -668,7 +683,8 @@
       2
     ],
     "measured_ms": 47.71233558654785,
-    "f0_ms": 318.33270263671875
+    "f0_ms": 318.33270263671875,
+    "group_m": 2
   },
   "6875,5376,7168,2,64,256": {
     "tile": [
@@ -681,7 +697,8 @@
       2
     ],
     "measured_ms": 53.830528259277344,
-    "f0_ms": 350.63006591796875
+    "f0_ms": 350.63006591796875,
+    "group_m": 2
   },
   "13750,5376,7168,2,64,256": {
     "tile": [
@@ -695,7 +712,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 88.82669067382812,
-    "local_bytes_per_thread": 168
+    "local_bytes_per_thread": 168,
+    "group_m": 2
   },
   "64,21504,5376,1,64": {
     "tile": [
@@ -777,7 +795,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 101.83795166015625,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 16
   },
   "64,21504,5376,1,768": {
     "tile": [
@@ -855,7 +874,8 @@
       2
     ],
     "measured_ms": 633.3865051269531,
-    "f0_ms": 4698.84765625
+    "f0_ms": 4698.84765625,
+    "group_m": 16
   },
   "64,21504,5376,2,64,768": {
     "tile": [
@@ -935,7 +955,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 558.2166748046875,
-    "local_bytes_per_thread": 456
+    "local_bytes_per_thread": 456,
+    "group_m": 16
   },
   "64,28672,5376,1,64": {
     "tile": [
@@ -975,7 +996,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 5.140944004058838,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 16
   },
   "6350,28672,5376,1,64": {
     "tile": [
@@ -1017,7 +1039,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 137.14928436279297,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 16
   },
   "64,28672,5376,1,256": {
     "tile": [
@@ -1095,7 +1118,8 @@
       1
     ],
     "measured_ms": 344.1113586425781,
-    "f0_ms": 2339.531494140625
+    "f0_ms": 2339.531494140625,
+    "group_m": 16
   },
   "64,28672,5376,2,64,256": {
     "tile": [
@@ -1176,7 +1200,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 354.2290344238281,
-    "local_bytes_per_thread": 168
+    "local_bytes_per_thread": 168,
+    "group_m": 16
   },
   "64,5376,14336,1,64": {
     "tile": [
@@ -1229,7 +1254,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 32.41833686828613,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 8
   },
   "6875,5376,14336,1,64": {
     "tile": [
@@ -1243,7 +1269,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 35.090335845947266,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 8
   },
   "13750,5376,14336,1,64": {
     "tile": [
@@ -1257,7 +1284,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 70.1095199584961,
-    "local_bytes_per_thread": 0
+    "local_bytes_per_thread": 0,
+    "group_m": 2
   },
   "64,5376,14336,1,256": {
     "tile": [
@@ -1335,7 +1363,8 @@
       1
     ],
     "measured_ms": 175.24501037597656,
-    "f0_ms": 1293.8089599609375
+    "f0_ms": 1293.8089599609375,
+    "group_m": 16
   },
   "64,5376,14336,2,64,256": {
     "tile": [
@@ -1389,7 +1418,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 84.37471771240234,
-    "local_bytes_per_thread": 184
+    "local_bytes_per_thread": 184,
+    "group_m": 8
   },
   "6875,5376,14336,2,64,256": {
     "tile": [
@@ -1403,7 +1433,8 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 91.08636474609375,
-    "local_bytes_per_thread": 184
+    "local_bytes_per_thread": 184,
+    "group_m": 8
   },
   "13750,5376,14336,2,64,256": {
     "tile": [
@@ -1417,6 +1448,7 @@
     ],
     "source": "reuse-local-budget",
     "measured_ms": 178.4534149169922,
-    "local_bytes_per_thread": 168
+    "local_bytes_per_thread": 168,
+    "group_m": 8
   }
 }

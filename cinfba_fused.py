@@ -54,6 +54,34 @@ def select_config(m, n, k, lora_count=0, lora_ranks=()):
     return tuple(entry['tile']), tuple(entry['launch'])
 
 
+@lru_cache(maxsize=4096)
+def _tuning_entry(m, n, k, lora_count=0, lora_ranks=()):
+    category = min(int(lora_count), 2)
+    key = f"{m},{n},{k},{category}"
+    rank_key = key + "," + ",".join(map(str, lora_ranks))
+    entry = _TUNING.get(rank_key) if lora_ranks else None
+    if entry is None:
+        entry = _TUNING.get(key)
+    if entry is None:
+        candidates = []
+        for candidate, value in _TUNING.items():
+            fields = tuple(map(int, candidate.split(",")))
+            wanted = (n, k, category, *lora_ranks)
+            if fields[1:] == wanted and _m_family(fields[0]) == _m_family(m):
+                candidates.append((abs(fields[0] - m), fields[0], value))
+        if candidates:
+            entry = min(candidates, key=lambda item: (item[0], item[1]))[2]
+    return entry
+
+
+def select_group(m, n, k, lora_count=0, lora_ranks=()):
+    """Offline grouped-CTA order; 0 keeps the original M-fastest order."""
+    entry = _tuning_entry(m, n, k, lora_count, lora_ranks)
+    if entry is None:
+        return 0
+    return int(entry.get("group_m", 0))
+
+
 def _launch_jit(fn, tensors, pointer_types, constants, grid, *, num_warps=4, num_stages=1):
     """Use the existing CUDA-driver loader; this host has no C compiler."""
     driver = importlib.import_module(f"{__package__}.cinfba_cuda" if __package__ else "cinfba_cuda")
@@ -149,8 +177,12 @@ def _weight_tile(P, C, E, I, V, n, start, N: tl.constexpr, K: tl.constexpr,
     rec = ((n[:, None] % 64) // 16) * 32 + ((kg[None, :] % 16) // 8) * 16 + n[:, None] % 16
     base = macro.to(tl.int64) * 1536 + rec * 12
     code = tl.load((P + base + 8).to(tl.pointer_type(tl.uint32)), valid, 0)
+    lo32 = (P + base).to(tl.pointer_type(tl.uint32))
+    l0 = tl.load(lo32, valid, 0)
+    l1 = tl.load(lo32 + 1, valid, 0)
     e = tl.arange(0, 8)
-    low = tl.load(P + base[:, :, None] + e[None, None, :], valid[:, :, None], 0).to(tl.uint32)
+    low = (tl.where(e[None, None, :] < 4, l0[:, :, None], l1[:, :, None])
+           >> ((e[None, None, :] & 3) * 8)) & 0xFF
     c = code[:, :, None]
     h = tl.load(C + n, n < N, 0).to(tl.uint32)[:, None, None]
     bj = (c >> ((e[None, None, :] % 4) * 8)) & 255
@@ -166,26 +198,30 @@ def _weight_tile(P, C, E, I, V, n, start, N: tl.constexpr, K: tl.constexpr,
         # already proves the record and ``lo`` is its index.
         hi = tl.where((hi - lo) <= 1, lo, hi)
         if LORA == 0:
-            # LoRA-free kernels have register headroom to skip the search loop
-            # for tiles without multi-escape macros.
             if tl.max(tl.max((escaped & (lo < hi)).to(tl.int32), axis=1), axis=0) > 0:
-                for _ in tl.static_range(8):
+                while tl.max(tl.max((escaped & (lo < hi)).to(tl.int32), axis=1), axis=0) > 0:
                     active = escaped & (lo < hi)
                     mid = (lo + hi) // 2
                     rid = tl.load(I + mid, active, 255).to(tl.int32)
                     go_right = rid < rec
                     lo = tl.where(active & go_right, mid + 1, lo)
                     hi = tl.where(active & ~go_right, mid, hi)
+            V64 = V.to(tl.pointer_type(tl.uint64))
+            v0 = tl.load(V64 + lo * 2, escaped, 0)
+            v1 = tl.load(V64 + lo * 2 + 1, escaped, 0)
+            word = tl.where(e[None, None, :] < 4, v0[:, :, None], v1[:, :, None])
+            replacement = ((word >> ((e[None, None, :] & 3) * 16)) & 0xFFFF).to(tl.uint16)
+            bits = tl.where(escaped[:, :, None], replacement, bits)
         else:
-            for _ in tl.static_range(8):
+            while tl.max(tl.max((escaped & (lo < hi)).to(tl.int32), axis=1), axis=0) > 0:
                 active = escaped & (lo < hi)
                 mid = (lo + hi) // 2
                 rid = tl.load(I + mid, active, 255).to(tl.int32)
                 go_right = rid < rec
                 lo = tl.where(active & go_right, mid + 1, lo)
                 hi = tl.where(active & ~go_right, mid, hi)
-        replacement = tl.load(V + lo[:, :, None] * 8 + e[None, None, :], escaped[:, :, None], 0).to(tl.uint16)
-        bits = tl.where(escaped[:, :, None], replacement, bits)
+            replacement = tl.load(V + lo[:, :, None] * 8 + e[None, None, :], escaped[:, :, None], 0).to(tl.uint16)
+            bits = tl.where(escaped[:, :, None], replacement, bits)
     bits = tl.where(valid[:, :, None], bits, 0)
     return tl.trans(tl.reshape(bits, (BN, BK)))
 
@@ -195,9 +231,25 @@ def _gemm(X, P, C, E, I, V, B, Y, RAW_W, L_PTRS, L_META, L_SCALE,
           M: tl.constexpr, N: tl.constexpr, K: tl.constexpr,
           HAS_ESC: tl.constexpr, HAS_BIAS: tl.constexpr,
           IS_RAW: tl.constexpr, LORA_COUNT: tl.constexpr,
-          BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
-    m = tl.program_id(0) * BM + tl.arange(0, BM)
-    n = tl.program_id(1) * BN + tl.arange(0, BN)
+          BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr,
+          GROUP_M: tl.constexpr = 0):
+    pid = tl.program_id(0)
+    num_pid_m = tl.cdiv(M, BM)
+    num_pid_n = tl.cdiv(N, BN)
+    if GROUP_M == 0:
+        # Original order: M varies fastest, so one weight tile is reused
+        # across all M tiles in L2 before moving to the next N tile.
+        pid_m = pid % num_pid_m
+        pid_n = pid // num_pid_m
+    else:
+        num_pid_in_group = GROUP_M * num_pid_n
+        group_id = pid // num_pid_in_group
+        first_pid_m = group_id * GROUP_M
+        group_size_m = tl.minimum(num_pid_m - first_pid_m, GROUP_M)
+        pid_m = first_pid_m + (pid % group_size_m)
+        pid_n = (pid % num_pid_in_group) // group_size_m
+    m = pid_m * BM + tl.arange(0, BM)
+    n = pid_n * BN + tl.arange(0, BN)
     kr = tl.arange(0, BK)
     acc = tl.full((BM, BN), 0, tl.float32)
     for start in range(tl.cdiv(K, BK)):
@@ -348,7 +400,7 @@ class LoraChain:
                    torch.tensor(scales, dtype=torch.float32, device=device), tuple(tensors), len(plans))
 
 
-def linear(x, weight, bias=None, *, out=None, tile=None, lora=None, launch=None):
+def linear(x, weight, bias=None, *, out=None, tile=None, lora=None, launch=None, group=None):
     """BF16 inference, current CUDA stream; only output storage is allocated.
 
     RAW uses native Linear over the RAW container's existing storage view.
@@ -382,6 +434,8 @@ def linear(x, weight, bias=None, *, out=None, tile=None, lora=None, launch=None)
     m = x.numel() // k
     ranks = () if lora is None else tuple(t.shape[1] for t in lora.keepalive[::2])
     selected_tile, selected_launch = select_config(m, n, k, 0 if lora is None else lora.count, ranks)
+    if group is None:
+        group = select_group(m, n, k, 0 if lora is None else lora.count, ranks)
     bm, bn, bk = selected_tile if tile is None else tile
     num_warps, num_stages = selected_launch if launch is None else launch
     if bm not in (16, 32, 64, 128, 256) or bn not in (32, 64, 128) or bk not in (16, 32, 64):
@@ -403,7 +457,7 @@ def linear(x, weight, bias=None, *, out=None, tile=None, lora=None, launch=None)
                      "*bf16", "*u64", "*i32", "*fp32"),
                     dict(M=m, N=n, K=k, HAS_ESC=weight.escapes > 0,
                          HAS_BIAS=bias is not None, IS_RAW=weight.raw,
-                         LORA_COUNT=0 if lora is None else lora.count, BM=bm, BN=bn, BK=bk),
-                    (triton.cdiv(m, bm), triton.cdiv(n, bn), 1),
+                         LORA_COUNT=0 if lora is None else lora.count, BM=bm, BN=bn, BK=bk, GROUP_M=int(group)),
+                    (triton.cdiv(m, bm) * triton.cdiv(n, bn), 1, 1),
                     num_warps=num_warps, num_stages=num_stages)
     return out
