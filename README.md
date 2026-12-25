@@ -79,13 +79,17 @@ UNETLoader（原生 H3 BF16）
 - LoRA 元数据 / centers 加载 hoist：无额外收益；
 - rank 分块 16→32、rank/full-region constexpr 去掩码：因寄存器压力退化 1–19%（未合入）。
 
-可选方向（尚未实施，需较低层重构与独立验证）：
+2026-12-26 的 F3 候选（按形状分组的 CTA 顺序 + 宽加载 + 收敛二分，见本仓库提交）在大 M（6875/13750）block 25 上相对 F2：base 几何平均 1.28×（1.12–1.50×）、Turbo A 1.23×（1.03–1.40×），18 组全部逐位相等；离线配置表在 80 个形状中为 32 个选择了分组（1.02–1.56×），其余保留原顺序，tile 复扫确认原选择仍最优。完整工作流四对交替配对中采样合计中位由 340.3 s 降至 319.4 s（约 −6%），全流程 364.4 s 降至 345.0 s；四段输出张量（sampler1/sampler2/upscale/video）与 F2 逐位相等。单段采样轮间波动可达 10–20%，小 M（短工作流）无显著变化。
 
-1. weight-stationary：单 CTA 顺序处理 2–4 个 M 分块，共享一次权重 tile 解码（直接减少跨 CTA 重复解码；需要重新核算累加器寄存器/共享内存预算）；
-2. 解码与 `tl.dot` 拆分/ warp-specialized producer：把解码临时寄存器从 GEMM 主体中隔离，为 LoRA 与更宽 tile 腾出余量；
+仍可选的方向（尚未实施，需较低层重构与独立验证）：
+
+1. weight-stationary：单 CTA 顺序处理 2–4 个 M 分块，共享一次权重 tile 解码（直接减少跨 CTA 重复解码；需要重新核算累加器寄存器/共享内存预算）。实测 BM=512 单 CTA 方案退化 0.69×（共享内存 64 KiB、寄存器压力），未采用；
+2. 解码与 `tl.dot` 拆分/ warp-specialized producer：把解码临时寄存器从 GEMM 主体中隔离，为 LoRA 与更宽 tile 腾出余量。`tl.range(warp_specialize=True)` 在本环境编译结果与基线相同，未产生收益；
 3. 容器在 GPU 侧按 tile swizzle/预重排，减少 `(BN, BK)` gather 的非连续访存（需额外显存，且不得展开完整 BF16 权重）；
-4. escape 索引化：record→escape 直接映射或减少 escbase 重复加载（若扩展容器/元数据需版本兼容）；
+4. escape 索引化：record→escape 直接映射（在 record 低字节内联 escape 序号）。A 模式 1.04–1.08×、base 混合，收益小于分组方案且需容器版本变更，未采用；
 5. 配置表覆盖与硬件特化：当前完整工作流形状均已精确覆盖；新形状/新 GPU 需要补充离线调参。
+
+本轮已否定的低成本方向：解码算术 shift 合并（base +1–2%、A −1%）、escape 范围 macro 网格广播（A −2.5%）、u32 向量化 escape 值加载（A −4%）、单 CTA BM=512（0.69×）、tile 循环展开 2（base −30%）、`num_stages=2/3`（混合，adaln −34%）、去 K 尾掩码加 max_contiguous 提示（0%）、去 base 动态跳过保护（base −12%）、centers hoist 出 K 循环（−1–2%，编译器已处理）。
 
 硬约束：不得展开完整 BF16 权重或完整 LoRA delta；逐补丁 BF16 舍入语义必须保留；预分配热路径零新增分配；driver local memory 不高于既有预算。上述归因来自实测消融与编译资源属性，尚未使用 nsys/ncu 做指令级分析。
 
