@@ -1,0 +1,22 @@
+{
+  "passed": true,
+  "sha256": {
+    "random5s": "f517d04b2c0ed28f90e3c88784a11f220de554824d11ac476f53364bde9410ed",
+    "native-h3": "f517d04b2c0ed28f90e3c88784a11f220de554824d11ac476f53364bde9410ed",
+    "plain-quality": "049242c3d7a651fcb11e92444b9a76898fbe72642b3871afb58cc3925ac7d94e"
+  },
+  "wrapper_vs_native_h3_mp4_byte_equal": true,
+  "fused_vs_plain_mp4_byte_equal": false,
+  "controlled_graph_differences_verified": true,
+  "decoded_h264_metrics": {
+    "psnr": {
+      "summary": "[Parsed_psnr_0 @ 0x7b90c8003000] PSNR y:19.397166 u:32.341965 v:34.834144 average:21.072763 min:19.998896 max:22.134264",
+      "average_db": 21.072763
+    },
+    "ssim": {
+      "summary": "[Parsed_ssim_0 @ 0x767ae4003000] SSIM Y:0.689938 (5.085515) U:0.882120 (9.285586) V:0.925235 (11.263001) All:0.761184 (6.219374)",
+      "all": 0.761184
+    }
+  },
+  "caveat": "Decoded, lossy-encoded delivery videos; not raw tensors or general perceptual equivalence."
+}

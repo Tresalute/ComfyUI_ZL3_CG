@@ -1,0 +1,208 @@
+{
+  "tag": "random5s",
+  "state": "passed",
+  "wall_seconds": 288.37646532058716,
+  "nvml_peak": 29223112704,
+  "device_baseline": 2077577216,
+  "server_rss_peak": 14187139072,
+  "min_available_ram": 1758769152,
+  "phases": [
+    {
+      "node": "6",
+      "class_type": "VAELoader",
+      "wall_seconds": 0.16129708290100098,
+      "nvml_peak": 2077577216,
+      "samples": 3
+    },
+    {
+      "node": "5",
+      "class_type": "CLIPLoader",
+      "wall_seconds": 0.29118871688842773,
+      "nvml_peak": 2077577216,
+      "samples": 6
+    },
+    {
+      "node": "6190",
+      "class_type": "AmiaomiaoH3_ReferenceHub",
+      "wall_seconds": 0.0008866786956787109,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "27",
+      "class_type": "AmiaomiaoH3_Prompt",
+      "wall_seconds": 0.0009031295776367188,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "35",
+      "class_type": "AmiaomiaoH3_ReferenceToVideo",
+      "wall_seconds": 9.230099201202393,
+      "nvml_peak": 29223112704,
+      "samples": 181
+    },
+    {
+      "node": "6090",
+      "class_type": "AmiaomiaoH3_ReleaseTextEncoder",
+      "wall_seconds": 0.7594575881958008,
+      "nvml_peak": 26169659392,
+      "samples": 14
+    },
+    {
+      "node": "40",
+      "class_type": "EmptyMiniMaxH3LatentAV",
+      "wall_seconds": 0.011206865310668945,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "4",
+      "class_type": "UNETLoader",
+      "wall_seconds": 0.03695273399353027,
+      "nvml_peak": 2077577216,
+      "samples": 1
+    },
+    {
+      "node": "60",
+      "class_type": "ZL3CGOffload",
+      "wall_seconds": 130.7360372543335,
+      "nvml_peak": 2077577216,
+      "samples": 2570
+    },
+    {
+      "node": "8",
+      "class_type": "LoraLoaderModelOnly",
+      "wall_seconds": 0.016171693801879883,
+      "nvml_peak": 2077577216,
+      "samples": 1
+    },
+    {
+      "node": "11",
+      "class_type": "MiniMaxH3SigmaShift",
+      "wall_seconds": 0.0038340091705322266,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "6165",
+      "class_type": "ZL3CGH3Memory",
+      "wall_seconds": 0.002381563186645508,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "22",
+      "class_type": "AmiaomiaoH3_TwoPassSigmas",
+      "wall_seconds": 0.015825986862182617,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "55",
+      "class_type": "KSamplerSelect",
+      "wall_seconds": 0.0008192062377929688,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "56",
+      "class_type": "BasicGuider",
+      "wall_seconds": 0.0007081031799316406,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "38",
+      "class_type": "RandomNoise",
+      "wall_seconds": 0.0020225048065185547,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "57",
+      "class_type": "SamplerCustomAdvanced",
+      "wall_seconds": 62.733221769332886,
+      "nvml_peak": 9962868736,
+      "samples": 1222
+    },
+    {
+      "node": "9",
+      "class_type": "LatentUpscaleModelLoader",
+      "wall_seconds": 0.012525081634521484,
+      "nvml_peak": 3822407680,
+      "samples": 1
+    },
+    {
+      "node": "41",
+      "class_type": "AmiaomiaoH3_SecondPassPrepare",
+      "wall_seconds": 0.49136924743652344,
+      "nvml_peak": 4929703936,
+      "samples": 9
+    },
+    {
+      "node": "64",
+      "class_type": "BasicGuider",
+      "wall_seconds": 0.0014226436614990234,
+      "nvml_peak": null,
+      "samples": 0
+    },
+    {
+      "node": "66",
+      "class_type": "SamplerCustomAdvanced",
+      "wall_seconds": 75.66803574562073,
+      "nvml_peak": 10348744704,
+      "samples": 1462
+    },
+    {
+      "node": "67",
+      "class_type": "VAEDecode",
+      "wall_seconds": 6.864566087722778,
+      "nvml_peak": 10197749760,
+      "samples": 120
+    },
+    {
+      "node": "46",
+      "class_type": "VHS_VideoCombine",
+      "wall_seconds": 0.8859376907348633,
+      "nvml_peak": 9493106688,
+      "samples": 20
+    }
+  ],
+  "sampling": {
+    "count": 5611,
+    "median_interval": 0.05057573318481445,
+    "max_interval": 0.33774232864379883
+  },
+  "runtime_observed": {
+    "snapshots": 562,
+    "counter_scope": "sampling/output phases only",
+    "ring_records": 283,
+    "max_rings_per_snapshot": 1,
+    "backends": [
+      "H3FusedExecutor"
+    ],
+    "max_resident_blocks": 4,
+    "max_resident_bytes": 3901761792,
+    "max_live_bytes": 4686906112,
+    "max_fused_calls": 5650,
+    "max_lora_calls": 5200,
+    "max_cg_attention_calls": 450,
+    "max_container_cache_hits": 3128,
+    "max_container_cache_misses": 2070,
+    "matrix_arena_bytes": [
+      0
+    ],
+    "decode_calls": [
+      0
+    ],
+    "all_fused_only": true,
+    "any_worker_has_dest": false
+  },
+  "caveats": [
+    "NVML reports the whole device, including desktop and driver.",
+    "Node durations are websocket executing-boundary wall times.",
+    "Torch peak is process cumulative and is not a per-prompt peak.",
+    "Final counters persist through GPU release; maxima are observed cumulative counters."
+  ]
+}

@@ -1,0 +1,328 @@
+{
+  "4": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "minimax_h3_fl2va_bf16.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "5": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "type": "minimax",
+      "device": "default"
+    }
+  },
+  "6": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    }
+  },
+  "60": {
+    "class_type": "ZL3CGOffload",
+    "inputs": {
+      "model": [
+        "4",
+        0
+      ],
+      "cache_name": "minimax_h3_bf16_cinfba_v2",
+      "cache_dir": "output/zl3_cg_cache",
+      "cache_to_load": "none",
+      "vram_headroom_gb": 12.0,
+      "ram_cache_gb": -1.0,
+      "dynamic_alloc": true,
+      "preview_safety_gb": 1.0,
+      "l1_slabs_max": 4,
+      "l2_slabs_max": 1,
+      "n_buffers": 3,
+      "rebuild_cache": false,
+      "free_vram_after_sampling": true,
+      "log_stats": true,
+      "unload_te": true,
+      "unload_vae": true,
+      "cooperative_schedule": true,
+      "capacity_auto": false,
+      "system_ram_mode": "standard"
+    }
+  },
+  "8": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "60",
+        0
+      ],
+      "lora_name": "minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+      "strength_model": 1.0
+    }
+  },
+  "11": {
+    "class_type": "MiniMaxH3SigmaShift",
+    "inputs": {
+      "model": [
+        "8",
+        0
+      ],
+      "shift_video": 12.0,
+      "shift_audio": 3.0
+    }
+  },
+  "6165": {
+    "class_type": "ZL3CGH3Memory",
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "head_groups": 14,
+      "chunk_tokens": 4096,
+      "recompute_input": true,
+      "chunk_feed_forward": true,
+      "chunk_final_layer": true
+    }
+  },
+  "9": {
+    "class_type": "LatentUpscaleModelLoader",
+    "inputs": {
+      "model_name": "minimax_h3_latent_upscaler_3d_conv_v1_bf16.safetensors"
+    }
+  },
+  "6190": {
+    "class_type": "AmiaomiaoH3_ReferenceHub",
+    "inputs": {
+      "references": "{\"version\": 1, \"images\": [], \"videos\": [], \"audios\": []}",
+      "target_megapixels": 2.0,
+      "resampling_method": "Lanczos",
+      "upscale_small_images": false
+    }
+  },
+  "27": {
+    "class_type": "AmiaomiaoH3_Prompt",
+    "inputs": {
+      "text": "subject_definitions:\n<Subject 1>: A small red fox with a white chest walks along a pale stone garden path, pauses, and turns its head toward the camera.\n<Subject 2>: A peaceful garden workshop with a textured foreground path, midground plants and wooden details, and distant green trees beneath a pale blue sky.\n<Subject 3>: Cinematic naturalistic rendering, soft daylight, stable colors and detailed surfaces.\n\nsummary:\nA continuous five-second shot of <Subject 1> in the setting of <Subject 2>, rendered in the style of <Subject 3>.\n\nretention_analysis:\n<Subject 1>: fully_preserved.\n<Subject 2>: fully_preserved.\n<Subject 3>: fully_preserved.\n\ndetailed_description:\nSoft daylight illuminates the foreground, subject and distant foliage consistently. [Shot 1] A steady eye-level medium-wide camera follows the gentle forward movement. A small red fox with a white chest walks along a pale stone garden path, pauses, and turns its head toward the camera. The final moment holds the subject clearly in frame.\n\noverall_soundscape:\nSilent video test.\n\nnon_diegetic_music:\nN/A.",
+      "refs": [
+        "6190",
+        0
+      ]
+    }
+  },
+  "35": {
+    "class_type": "AmiaomiaoH3_ReferenceToVideo",
+    "inputs": {
+      "clip": [
+        "5",
+        0
+      ],
+      "refs": [
+        "6190",
+        0
+      ],
+      "prompt": [
+        "27",
+        0
+      ],
+      "vae": [
+        "6",
+        0
+      ],
+      "width": 320,
+      "height": 512,
+      "length": 124,
+      "ref_image_size": "match",
+      "follow_reference": false,
+      "pad_reference": true,
+      "sampling_pass": "一采"
+    }
+  },
+  "6090": {
+    "class_type": "AmiaomiaoH3_ReleaseTextEncoder",
+    "inputs": {
+      "pass_through": [
+        "35",
+        0
+      ],
+      "clip": [
+        "5",
+        0
+      ],
+      "enabled": true
+    }
+  },
+  "22": {
+    "class_type": "AmiaomiaoH3_TwoPassSigmas",
+    "inputs": {
+      "model": [
+        "6165",
+        0
+      ],
+      "scheduler": "simple",
+      "first_steps": 5,
+      "second_steps": 3,
+      "extra_steps": 1,
+      "start_at_sigma": 0.7,
+      "end_at_sigma": 0.0,
+      "spacing": "cosine"
+    }
+  },
+  "38": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 4284978543902169
+    }
+  },
+  "55": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "56": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "6165",
+        0
+      ],
+      "conditioning": [
+        "6090",
+        0
+      ]
+    }
+  },
+  "57": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "38",
+        0
+      ],
+      "guider": [
+        "56",
+        0
+      ],
+      "sampler": [
+        "55",
+        0
+      ],
+      "sigmas": [
+        "22",
+        0
+      ],
+      "latent_image": [
+        "35",
+        1
+      ]
+    }
+  },
+  "40": {
+    "class_type": "EmptyMiniMaxH3LatentAV",
+    "inputs": {
+      "width": 480,
+      "height": 768,
+      "length": 124
+    }
+  },
+  "41": {
+    "class_type": "AmiaomiaoH3_SecondPassPrepare",
+    "inputs": {
+      "upscale_model": [
+        "9",
+        0
+      ],
+      "first_pass": [
+        "57",
+        0
+      ],
+      "template": [
+        "40",
+        0
+      ],
+      "positive": [
+        "6090",
+        0
+      ],
+      "audio_policy": "auto",
+      "second_pass_audio_source": "legacy_policy",
+      "second_pass_audio_strength": 0.0,
+      "keep_video_refs": false
+    }
+  },
+  "64": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "6165",
+        0
+      ],
+      "conditioning": [
+        "41",
+        1
+      ]
+    }
+  },
+  "65": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 4284978543902169
+    }
+  },
+  "66": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "65",
+        0
+      ],
+      "guider": [
+        "64",
+        0
+      ],
+      "sampler": [
+        "55",
+        0
+      ],
+      "sigmas": [
+        "22",
+        1
+      ],
+      "latent_image": [
+        "41",
+        0
+      ]
+    }
+  },
+  "67": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "66",
+        0
+      ],
+      "vae": [
+        "6",
+        0
+      ]
+    }
+  },
+  "46": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "images": [
+        "67",
+        0
+      ],
+      "frame_rate": 24.0,
+      "loop_count": 0,
+      "filename_prefix": "ZL3CG/random5s",
+      "format": "video/h264-mp4",
+      "pingpong": false,
+      "save_output": true,
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": true,
+      "trim_to_audio": false
+    }
+  }
+}

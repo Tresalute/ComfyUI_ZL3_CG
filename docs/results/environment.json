@@ -1,0 +1,46 @@
+{
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "ram_total": 16637931520,
+  "swap_total": 4294967296,
+  "disk": {
+    "total": 1081101176832,
+    "used": 307266719744,
+    "free": 718842101760,
+    "percent": 29.9
+  },
+  "packages": {
+    "torch": "2.16.0",
+    "triton": "3.9.0",
+    "aiohttp": "3.14.5",
+    "psutil": "7.2.2"
+  },
+  "gpu": {
+    "returncode": 0,
+    "stdout": "NVIDIA GeForce RTX 5090, 610.88, 32607 MiB",
+    "stderr": ""
+  },
+  "comfy_commit": {
+    "returncode": 0,
+    "stdout": "ea055412d7c3bc86773d5a12e877d39ea66ac3cb",
+    "stderr": ""
+  },
+  "dependencies": {
+    "ComfyUI-H3-HeadGroupQKV": {
+      "returncode": 0,
+      "stdout": "7681affb67704ba6eece7e5a4908ce1bd5aeeccd",
+      "stderr": ""
+    },
+    "ComfyUI-ximiao-H3-Toolbox": {
+      "returncode": 0,
+      "stdout": "e6ca7df0c3ff614627adc2f913df97ea569b1271",
+      "stderr": ""
+    },
+    "ComfyUI-VideoHelperSuite": {
+      "returncode": 0,
+      "stdout": "079c7abc852394afeec2f516696b13372e23fb35",
+      "stderr": ""
+    }
+  },
+  "headgroup_nodes_sha256": "128c3d4caa551b30d7bcbd73a633f2ecdcdc4b9ddb91624b55c752a6a0194b3d"
+}

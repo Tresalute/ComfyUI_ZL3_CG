@@ -1,0 +1,313 @@
+{
+  "captured_at_utc": "2026-12-25T06:58:21Z",
+  "source_stable_during_capture": true,
+  "source": "Deployed ComfyUI custom_nodes/ComfyUI-ZL3-CG; frozen F2 backend",
+  "unchanged_files": [
+    {
+      "path": "LICENSE",
+      "sha256": "ebf6342a52e37e3ad4910771c896bfc5a255234ea3db56c9ecf9045456dbb6de"
+    },
+    {
+      "path": "__init__.py",
+      "sha256": "d2029f6ff2a6eadcc60905dbc7a31183dd055968469ec4595d53a9e368691ffa"
+    },
+    {
+      "path": "bench_cinfba_cuda.py",
+      "sha256": "e604b90dd68eb994b7f5bc6c76989cc871df2fde3ee415592bb63141bebb81a7"
+    },
+    {
+      "path": "cache_binding.py",
+      "sha256": "92cf091481ee6a08d308c35def28b389fa7623070745d2288205f4c2f9ea6c85"
+    },
+    {
+      "path": "cache_routes.py",
+      "sha256": "ba857e24280a88c84a76b278615733bfc88a4a9417ab2cc30324dbdfe6b7d1cf"
+    },
+    {
+      "path": "cache_views.py",
+      "sha256": "2c91b85dafcec91c77c8db4aee6a30880e2a9d64bc47fecf43ad794f16fbf7a9"
+    },
+    {
+      "path": "cg_nodes.py",
+      "sha256": "edf67b299a1f431e40d8fa203e71cb00955818a249f4747ff313f1127939c9dc"
+    },
+    {
+      "path": "cinfba_codec.py",
+      "sha256": "1507ee0163cf4c8648cea6524ed833425790dba921c26adde82f88efba5ba84e"
+    },
+    {
+      "path": "cinfba_cuda.py",
+      "sha256": "94b2aeb7376220b7bd90e5621b2452ab3cb364e30ed0879f5107c252a063d8bf"
+    },
+    {
+      "path": "cinfba_fused.py",
+      "sha256": "b12c3fac2681982b6d13ffd65d3e7a1f3a96e64d484e712087c3d4bc07e02e63"
+    },
+    {
+      "path": "cinfba_h2d.py",
+      "sha256": "bc2065ccb0fd0c3a4fe2db2387261fcd69eb39480da238b6a0b3b5892857f6c2"
+    },
+    {
+      "path": "disk_streamer.py",
+      "sha256": "120740e03b37640a1d181415068f478f3d466b4fd88ba7398d2bfe222161e151"
+    },
+    {
+      "path": "fused_streamer.py",
+      "sha256": "a097c7723475393d545206a3afa068386f2f5bc2fbc7fe34f3c89f024f23ff02"
+    },
+    {
+      "path": "fused_tuning.json",
+      "sha256": "ca367b07c685f977bc51d775be20858da846c35e83254c8ab7e6469fe53b590e"
+    },
+    {
+      "path": "h3_compat.py",
+      "sha256": "43f2ef01b8c5510a175f88f88941ac9b56f84d96ceb0cafe5044c700983eda29"
+    },
+    {
+      "path": "h3_profiles.py",
+      "sha256": "abee538e860c7bde9e933dc15f13ecf01ffb214a398283bc6e03696f7186ff8a"
+    },
+    {
+      "path": "metrics.py",
+      "sha256": "5c6c77f0e1e28bff305ee80a14d92eacd835df65932c8b80fbb2f6710ea9dae0"
+    },
+    {
+      "path": "nodes.py",
+      "sha256": "c4562e4393a181749163902b31d656e2fe2bec0e5ae9b032ca3bc88ff94c7453"
+    },
+    {
+      "path": "operator_streamer.py",
+      "sha256": "90b46a7e09bae632b6cfae88c883725512627646a40f0188a0a891354f6d24d8"
+    },
+    {
+      "path": "prefetch_policy.py",
+      "sha256": "310368664aeb5d42a4d9f00e4b4f54de0d14d4df1e1059dd269914893f733b89"
+    },
+    {
+      "path": "pytest.ini",
+      "sha256": "0c09d1406f2be74dcc157c53cfa803944ea02130a3f94026ec47c96a8b804238"
+    },
+    {
+      "path": "ram_stats.py",
+      "sha256": "d5cbefef9773010d0021b46fc9413685f56b5e93336748a176b4061977586574"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "681ad637f74e54df624e00693a2435f7fa9190a1a9ea996225d791bef3a7ab14"
+    },
+    {
+      "path": "ring_streamer.py",
+      "sha256": "257f334f6aa6f9c23f43bc0257589914cf2aa72e25f8e5a41aefaeb77dd68732"
+    },
+    {
+      "path": "run_tests.py",
+      "sha256": "c6d4cacf20a23df58ee3491e5e07ebc624973bc07e7b1d7fe9a62eb221e5a443"
+    },
+    {
+      "path": "tests/__init__.py",
+      "sha256": "d6f3ac8d843b4148d10640db7cb761aa7808f7ec9cb3dfc70f5ed122a44c65be"
+    },
+    {
+      "path": "tests/conftest.py",
+      "sha256": "8149b4d4bfae0e7e10949e57aa8d2457c60df59e89da48ab40a8200d8809aa30"
+    },
+    {
+      "path": "tests/test_cache_reuse.py",
+      "sha256": "4a4768ff8784eb7c7089f151885d81d77d13fc13ad4f2a91b813e8fe4efde519"
+    },
+    {
+      "path": "tests/test_cache_views.py",
+      "sha256": "90687c15a3f75756e272d74d8bc5af82aca6582baf29cc4392999623e469678f"
+    },
+    {
+      "path": "tests/test_cg_attention.py",
+      "sha256": "1bb104892011117160af2e1405b2d1014b962d234a8492a4d4d0d5eae641eef1"
+    },
+    {
+      "path": "tests/test_cg_nodes.py",
+      "sha256": "0c880a0324e2c0b746487d65f25cef9ef262aef2c193d7132485809a27d88cef"
+    },
+    {
+      "path": "tests/test_cinfba_codec.py",
+      "sha256": "2467bc3aceae751d18b482bb409eb2ba549399aaf4022dd4dac051e1c831438f"
+    },
+    {
+      "path": "tests/test_cinfba_integration.py",
+      "sha256": "837d644db6345062d24cb4ddcea1e6716aa1f6fc0ac002d451dee2103acd2b82"
+    },
+    {
+      "path": "tests/test_cinfba_reference.py",
+      "sha256": "e4c35c3fb651e2d8960fbe8df47d8c56d18fd8654df18e749cec28e39fb42be3"
+    },
+    {
+      "path": "tests/test_cinfba_validation.py",
+      "sha256": "e95084ab7da07d3c773097f863f972078c97a8e1e06c11cb5babe63582aa5255"
+    },
+    {
+      "path": "tests/test_compact_rebind.py",
+      "sha256": "7b96a3336488c37c035475b8b623026bdb35e1dfd5e7a3791eb4ffe2d4acc4d5"
+    },
+    {
+      "path": "tests/test_compact_state_dict.py",
+      "sha256": "30efb242459142ac3f3ae3e2912a4de25da6a8cddd08ce44f189d722446f309a"
+    },
+    {
+      "path": "tests/test_cooperative_reclaim.py",
+      "sha256": "5e0dad4064e0a028b87f0d0cb6ad6d9524e1c4453dbebf9690491b425761a641"
+    },
+    {
+      "path": "tests/test_cuda_instrumentation.py",
+      "sha256": "109686e14e4c981cbeaaaf95cc85206d6f84a3667f35e4454e35914391cb53a0"
+    },
+    {
+      "path": "tests/test_decode_boundary.py",
+      "sha256": "de396ee3118aaedd5c7416d58f916da4dfd7c7ae47f31556cbfb17d5e066b32a"
+    },
+    {
+      "path": "tests/test_fused_launch.py",
+      "sha256": "cdf6e472e03fea79ac1d2f93105fca44fb83336defd293243ebcfec492680062"
+    },
+    {
+      "path": "tests/test_fused_streamer.py",
+      "sha256": "897ebbc4042f4341258e7f11205460915c0d53ce25e508b941a4d8b9e36b8def"
+    },
+    {
+      "path": "tests/test_host_dma.py",
+      "sha256": "113d2511d003cdfd3f00cdb2fd9db5d87b2d4ad3e07a9d086cf22825f59198e0"
+    },
+    {
+      "path": "tests/test_hot_cache.py",
+      "sha256": "8fd3401f361f5a362a3827f91436cc910dbdc7ccca57b0feac25398e44af6254"
+    },
+    {
+      "path": "tests/test_lora_lifecycle.py",
+      "sha256": "cb3cc77cdf12214e079954a98403107249e744efef70dc94315580b0821421e4"
+    },
+    {
+      "path": "tests/test_m_reuse.py",
+      "sha256": "6a2707231332d0c47363318ffd4c991b2710447f8ce8b95db801180cc41fc4a4"
+    },
+    {
+      "path": "tests/test_operator_streamer.py",
+      "sha256": "d269c98cd83aaa84297bfbfc552e844a8f12d4cdc8a6c53e9e9bba7fdc06673e"
+    },
+    {
+      "path": "tests/test_post_decode.py",
+      "sha256": "cb73ed2ffe2f710e4aac1bc5d3a40a7dc884d6d0aebb60864449a2891a0e7242"
+    },
+    {
+      "path": "tests/test_post_l2.py",
+      "sha256": "42b0c3639251aedd073488619d1aedc439c27a9f00e86c3380c4fbeef5636fd2"
+    },
+    {
+      "path": "tests/test_prefetch_policy.py",
+      "sha256": "c3725489f8e5ff37b6c564b54c737972ad17c1f180b5299dbe384b66fd2e69a3"
+    },
+    {
+      "path": "tests/test_profile_replay.py",
+      "sha256": "d8f6f7e9034e4359f800833bed2115893b74c8b54bf60bbe628ad13dc8965a38"
+    },
+    {
+      "path": "tests/test_ram_stats.py",
+      "sha256": "864d9b0fda32392f421658233987e9255f848b69e92375838354ab923c6d92c0"
+    },
+    {
+      "path": "tests/test_refresh_cache.py",
+      "sha256": "72ef470a7fa02970b57b983aadd5d20452d192e204142a188bccfd21df1ecfac"
+    },
+    {
+      "path": "tests/test_registered_host.py",
+      "sha256": "da92bfe34ab6bc02ec2aa7cc6cf24e4b70574711820ca286e28465c28683872d"
+    },
+    {
+      "path": "tests/test_ring_parity.py",
+      "sha256": "32643d18546b112d4d1c4b259d868e081e8c2e5c53a6ff28a0e6ea0a1999654d"
+    },
+    {
+      "path": "tests/test_single_slot.py",
+      "sha256": "c1b519671de6753f5dea9cab25a3b3f25c43a851c41654ffcdde5742734ca5b1"
+    },
+    {
+      "path": "tests/test_system_reserve.py",
+      "sha256": "b53e05aaaae188351b7e79149ceb43f5470bc0a362ade91576024b11638cdd95"
+    },
+    {
+      "path": "tests/test_tier_planner.py",
+      "sha256": "2f40b44e8dd49da0a7a0ec7acfbc5b7d7ab20381272c31e1efe3ce5e9b0d72cd"
+    },
+    {
+      "path": "tests/test_vram_budget.py",
+      "sha256": "fc40b5d6ed3b0e71f53987063bd08c4449275e3f0b15629abf539f4e6364f23b"
+    },
+    {
+      "path": "tier_allocator.py",
+      "sha256": "05de9fe0f6887b94fab0d38eb729a506d01b749ec319936f31bca52c71602bd6"
+    },
+    {
+      "path": "tiered_nodes.py",
+      "sha256": "a943c5fecdf02a61a2c4f47b9aff4edc5a90b1820b0287e296e246538468e02b"
+    },
+    {
+      "path": "tiered_streamer.py",
+      "sha256": "af85dde5af1053fb66a93a5f231bfc01fcf5f3f571ce8304e9a02d72279d410a"
+    },
+    {
+      "path": "web/refresh_cache.js",
+      "sha256": "68118f6ca8563f86d7ec6a1875d4f4dea09d7681b90d9b443aeccb433b0dbf76"
+    },
+    {
+      "path": "win32_pinned.py",
+      "sha256": "4643275883b65c8066bade97f9038351cfcce67d4a2907b3fc6ffc9586ac4be6"
+    }
+  ],
+  "documentation_rewritten": [
+    "README.md",
+    "TESTING.md"
+  ],
+  "excluded": [
+    "verify_cinfba_integration.py",
+    ".l3_cache_dirs.txt"
+  ],
+  "artifact_sources": [
+    {
+      "source": "random5s.summary.json",
+      "published": "docs/results/node-cg.json",
+      "original_sha256": "8cdc2131c4cd35f60959c3668f1e799ffe1b8bddd1f037ee8282e7f723aa68eb"
+    },
+    {
+      "source": "native-h3.summary.json",
+      "published": "docs/results/node-native-h3.json",
+      "original_sha256": "8ffe9452a3a5d568d24c8dc0aa69fd3ce881b33fe206e7e203562d357ff178d9"
+    },
+    {
+      "source": "plain-quality-v2.summary.json",
+      "published": "docs/results/node-plain.json",
+      "original_sha256": "1229bb9815ec23473f7035e1b5701e910bf4047787252d54afa1317df461dbac"
+    },
+    {
+      "source": "quality-controls.json",
+      "published": "docs/results/video-quality.json",
+      "original_sha256": "a23a1600557c3ac1978ebd988b86578bc54b8e9398296e518107cf2b6a97bc11"
+    },
+    {
+      "source": "environment.json",
+      "published": "docs/results/environment.json",
+      "original_sha256": "b258547bda9cd74b14bc3c65dcfabaf5fbe43890ea673dfb58f5fd5bb6255b20"
+    },
+    {
+      "source": "reuse-budget2-bench.json",
+      "published": "docs/results/f2-gemm.json",
+      "original_sha256": "e082da476045f140d4bc82b200b8992f258f8bd3baf284e39f77605e8b117aac"
+    },
+    {
+      "source": "reuse-budget2-heldout.json",
+      "published": "docs/results/f2-heldout.json",
+      "original_sha256": "8fd0f929e0a50a9e023a5be6fd25ba5162cdfd438942384d2c6b75c4d667ccaa"
+    },
+    {
+      "source": "reuse-budget2-stack-benchmark.json",
+      "published": "docs/results/f2-stacked-lora.json",
+      "original_sha256": "92d43eeb00067d6eacdfdd0d1bf8f1ff62c175da6fae17a5d491e556c7426c60"
+    }
+  ]
+}
