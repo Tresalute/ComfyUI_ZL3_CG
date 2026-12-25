@@ -139,7 +139,8 @@ def _weight_bits(P, C, E, I, V, n, k, N: tl.constexpr, K: tl.constexpr,
 
 @triton.jit
 def _weight_tile(P, C, E, I, V, n, start, N: tl.constexpr, K: tl.constexpr,
-                 HAS_ESC: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
+                 HAS_ESC: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr,
+                 LORA: tl.constexpr = 0):
     # A code and escape search belong to an eight-value record. Express the
     # record axis explicitly so these values are broadcast after lookup.
     kg = start + tl.arange(0, BK // 8) * 8
@@ -161,13 +162,28 @@ def _weight_tile(P, C, E, I, V, n, start, N: tl.constexpr, K: tl.constexpr,
         escaped = valid & (code == 0xFFFFFFFF)
         lo = tl.load(E + macro, valid, 0).to(tl.int32)
         hi = tl.load(E + macro + 1, valid, 0).to(tl.int32)
-        for _ in tl.static_range(8):
-            active = escaped & (lo < hi)
-            mid = (lo + hi) // 2
-            rid = tl.load(I + mid, active, 255).to(tl.int32)
-            go_right = rid < rec
-            lo = tl.where(active & go_right, mid + 1, lo)
-            hi = tl.where(active & ~go_right, mid, hi)
+        # A macro with at most one escape needs no search: the escaped tag
+        # already proves the record and ``lo`` is its index.
+        hi = tl.where((hi - lo) <= 1, lo, hi)
+        if LORA == 0:
+            # LoRA-free kernels have register headroom to skip the search loop
+            # for tiles without multi-escape macros.
+            if tl.max(tl.max((escaped & (lo < hi)).to(tl.int32), axis=1), axis=0) > 0:
+                for _ in tl.static_range(8):
+                    active = escaped & (lo < hi)
+                    mid = (lo + hi) // 2
+                    rid = tl.load(I + mid, active, 255).to(tl.int32)
+                    go_right = rid < rec
+                    lo = tl.where(active & go_right, mid + 1, lo)
+                    hi = tl.where(active & ~go_right, mid, hi)
+        else:
+            for _ in tl.static_range(8):
+                active = escaped & (lo < hi)
+                mid = (lo + hi) // 2
+                rid = tl.load(I + mid, active, 255).to(tl.int32)
+                go_right = rid < rec
+                lo = tl.where(active & go_right, mid + 1, lo)
+                hi = tl.where(active & ~go_right, mid, hi)
         replacement = tl.load(V + lo[:, :, None] * 8 + e[None, None, :], escaped[:, :, None], 0).to(tl.uint16)
         bits = tl.where(escaped[:, :, None], replacement, bits)
     bits = tl.where(valid[:, :, None], bits, 0)
@@ -192,7 +208,7 @@ def _gemm(X, P, C, E, I, V, B, Y, RAW_W, L_PTRS, L_META, L_SCALE,
             w = tl.load(RAW_W + n[None, :] * K + k[:, None],
                         (n[None, :] < N) & (k[:, None] < K), 0)
         else:
-            bits = _weight_tile(P, C, E, I, V, n, start * BK, N, K, HAS_ESC, BN, BK)
+            bits = _weight_tile(P, C, E, I, V, n, start * BK, N, K, HAS_ESC, BN, BK, LORA_COUNT)
             w = bits.to(tl.bfloat16, bitcast=True)
         # Preserve patch-then-BF16-round semantics inside the weight tile.
         # No separate X@down@up output branch and no full delta matrix.
